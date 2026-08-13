@@ -607,7 +607,8 @@ func TestRepositoryUpdateHardResetMain(t *testing.T) {
 	assert.Equal(t, newCommitId, r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "origin", r.RepositoryStatus.SelectedRemoteName)
-	assert.Contains(t, r.RepositoryStatus.Remotes[0].Main.ErrorMsg, "this branch has been hard reset")
+	// The branch has been rewound to an ancestor of the deployed commit.
+	assert.Contains(t, r.RepositoryStatus.Remotes[0].Main.ErrorMsg, "this branch is behind the deployed commit")
 }
 
 func TestRepositoryUpdateTesting(t *testing.T) {

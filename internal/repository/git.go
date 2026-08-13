@@ -49,7 +49,21 @@ func hasNotBeenHardReset(r repository, branchName string, currentMainHash *plumb
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("this branch has been hard reset: its head '%s' is not on top of '%s'",
+			// A head that is an ancestor of the deployed commit is
+			// behind it: either the branch has been rewound, or this
+			// remote has not received the deployed commit yet, which
+			// is expected when another remote is ahead. Only a head
+			// that is neither ancestor nor descendant has actually
+			// been rewritten.
+			behind, err := isAncestor(r.Repository, *remoteMainHead, *currentMainHash)
+			if err != nil {
+				return err
+			}
+			if behind {
+				return fmt.Errorf("this branch is behind the deployed commit: its head '%s' is an ancestor of '%s'",
+					remoteMainHead.String(), currentMainHash.String())
+			}
+			return fmt.Errorf("this branch has diverged from the deployed commit: its head '%s' is not on top of '%s'",
 				remoteMainHead.String(), currentMainHash.String())
 		}
 	}
