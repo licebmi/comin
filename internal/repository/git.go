@@ -151,6 +151,29 @@ func isAncestor(r *git.Repository, base, top plumbing.Hash) (found bool, err err
 	return
 }
 
+// selectedRefName is the local branch comin keeps on the selected
+// commit. See setSelectedRef.
+const selectedRefName = plumbing.ReferenceName("refs/heads/comin-selected")
+
+// setSelectedRef points a local branch, and HEAD, to the selected commit.
+//
+// comin only ever writes refs/remotes/<remote>/<branch>, so the bare
+// repository HEAD stays unborn. The Nix Git fetcher resolves the HEAD of the
+// repository it fetches from to decide which ref to fetch the requested rev
+// from; with an unborn HEAD it falls back to the first advertised ref, which
+// is the alphabetically first remote branch and usually doesn't contain the
+// selected commit. Evaluation then fails with "Cannot find Git revision X in
+// ref Y".
+func setSelectedRef(r *git.Repository, commitId string) error {
+	err := r.Storer.SetReference(
+		plumbing.NewHashReference(selectedRefName, plumbing.NewHash(commitId)))
+	if err != nil {
+		return err
+	}
+	return r.Storer.SetReference(
+		plumbing.NewSymbolicReference(plumbing.HEAD, selectedRefName))
+}
+
 func repositoryOpen(config types.GitConfig) (r *git.Repository, err error) {
 	// TODO: this block could removed on release v0.16.0
 	// This has been introduced to handle the non bare repository, created before v0.13.0.

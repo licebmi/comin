@@ -213,6 +213,9 @@ func (r *repository) Update() error {
 
 	if selectedCommitId != "" {
 		r.RepositoryStatus.SelectedCommitId = selectedCommitId
+		if err := setSelectedRef(r.Repository, selectedCommitId); err != nil {
+			logrus.Errorf("git: failed to set the ref of the selected commit %s: %s", selectedCommitId, err)
+		}
 	}
 
 	if len(r.gpgPubliKeys) > 0 || len(r.sshAllowedSigners) > 0 {

@@ -678,6 +678,53 @@ func TestRepositoryUpdateTesting(t *testing.T) {
 	assert.Equal(t, "origin", r.RepositoryStatus.SelectedRemoteName)
 }
 
+// The Nix Git fetcher resolves the HEAD of the local repository to pick the
+// ref it fetches the selected commit from, so HEAD must resolve to the
+// selected commit, for both main and testing commits.
+func TestSelectedRefFollowsSelectedCommit(t *testing.T) {
+	remoteRepositoryDir := t.TempDir()
+	cominRepositoryDir := t.TempDir()
+	remoteRepository, err := initRemoteRepostiory(remoteRepositoryDir, true)
+	assert.Nil(t, err)
+
+	gitConfig := types.GitConfig{
+		Path: cominRepositoryDir,
+		Remotes: []types.Remote{
+			types.Remote{
+				Name: "origin",
+				URL:  remoteRepositoryDir,
+				Branches: types.Branches{
+					Main:    types.Branch{Name: "main"},
+					Testing: types.Branch{Name: "testing"},
+				},
+				Timeout: 30,
+			},
+		},
+	}
+	r, err := New(gitConfig, "", prometheus.New())
+	assert.Nil(t, err)
+
+	assertHeadIsSelectedCommit := func() {
+		t.Helper()
+		head, err := r.Repository.Head()
+		assert.Nil(t, err)
+		assert.Equal(t, selectedRefName, head.Name())
+		assert.Equal(t, r.RepositoryStatus.SelectedCommitId, head.Hash().String())
+	}
+
+	r.Fetch([]string{"origin"})
+	_ = r.Update()
+	assertHeadIsSelectedCommit()
+
+	// A testing commit is selected: HEAD must follow it, a ref on the
+	// main branch doesn't contain it.
+	_, _ = commitFile(remoteRepository, remoteRepositoryDir, "testing", "file-4")
+	r.Fetch([]string{"origin"})
+	_ = r.Update()
+	assert.Equal(t, "testing", r.RepositoryStatus.SelectedBranchName)
+	assertHeadIsSelectedCommit()
+}
+
 func TestTestingHardReset(t *testing.T) {
 	var err error
 	r1Dir := t.TempDir()
