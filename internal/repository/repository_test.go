@@ -8,6 +8,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/nlewo/comin/internal/prometheus"
 	"github.com/nlewo/comin/internal/types"
+	pb "github.com/nlewo/comin/pkg/protobuf"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -34,7 +35,7 @@ func TestNew(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	assert.Equal(t, "r1", r.RepositoryStatus.Remotes[0].Name)
 }
@@ -44,7 +45,7 @@ func TestNewGpg(t *testing.T) {
 		Path:              t.TempDir(),
 		GpgPublicKeyPaths: []string{"./fail.public", "./test.public"},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	assert.Equal(t, 2, len(r.gpgPubliKeys))
 
@@ -52,7 +53,7 @@ func TestNewGpg(t *testing.T) {
 		Path:              t.TempDir(),
 		GpgPublicKeyPaths: []string{"./fail.public", "./test.public", "./invalid.public"},
 	}
-	_, err = New(gitConfig, "", prometheus.New())
+	_, err = New(gitConfig, nil, prometheus.New())
 	assert.ErrorContains(t, err, "failed to read the GPG public key")
 }
 
@@ -65,11 +66,11 @@ func TestNewSSHAllowedSigners(t *testing.T) {
 		Path:                  t.TempDir(),
 		SshAllowedSignersPath: allowedSignersPath,
 	}
-	_, err := New(gitConfig, "", prometheus.New())
+	_, err := New(gitConfig, nil, prometheus.New())
 	assert.ErrorContains(t, err, "failed to read the SSH allowed signers file")
 
 	assert.Nil(t, os.WriteFile(allowedSignersPath, []byte("ssh@example.com "+testSSHPublicKey), 0644))
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	assert.NotEmpty(t, r.sshAllowedSigners)
 }
@@ -98,7 +99,7 @@ func TestPreferMain(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	// r1/main: c1 - c2 - *c3
 	// r1/testing: c1 - c2 - c3
@@ -153,7 +154,7 @@ func TestMainCommitId(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, cMain, prometheus.New())
+	r, _ := New(gitConfig, &pb.Git{MainCommitId: cMain, MainRemoteName: "r1", MainBranchName: "main"}, prometheus.New())
 
 	// r1/main: c1 - c2 - c3 - c4
 	// r1/testing: c1 - c2 - c3 - c4 - c5
@@ -206,7 +207,7 @@ func TestContinueIfHardReset(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, cMain, prometheus.New())
+	r, _ := New(gitConfig, &pb.Git{MainCommitId: cMain, MainRemoteName: "r2", MainBranchName: "main"}, prometheus.New())
 
 	r.Fetch([]string{"r1", "r2"})
 	_ = r.Update()
@@ -274,7 +275,7 @@ func TestMultipleRemote(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	// r1/main: c1 - c2 - *c3
 	// r2/main: c1 - c2 - c3
@@ -414,7 +415,7 @@ func TestTestingSwitch(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, "", prometheus.New())
+	r, _ := New(gitConfig, nil, prometheus.New())
 
 	// r1/main: c1 - c2 - *c3
 	// r1/testing: c1 - c2 - c3
@@ -483,7 +484,7 @@ func TestWithoutTesting(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, "", prometheus.New())
+	r, _ := New(gitConfig, nil, prometheus.New())
 
 	r.Fetch([]string{"r1"})
 	_ = r.Update()
@@ -516,7 +517,7 @@ func TestRepositoryUpdateMain(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, "", prometheus.New())
+	r, _ := New(gitConfig, nil, prometheus.New())
 
 	// The remote repository is initially checkouted
 	r.Fetch([]string{"origin"})
@@ -575,7 +576,7 @@ func TestRepositoryUpdateHardResetMain(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, "", prometheus.New())
+	r, _ := New(gitConfig, nil, prometheus.New())
 
 	// The remote repository is initially checkouted
 	r.Fetch([]string{"origin"})
@@ -635,7 +636,7 @@ func TestRepositoryUpdateTesting(t *testing.T) {
 			},
 		},
 	}
-	r, _ := New(gitConfig, "", prometheus.New())
+	r, _ := New(gitConfig, nil, prometheus.New())
 
 	// The remote repository is initially checkouted on main
 	r.Fetch([]string{"origin"})
@@ -702,7 +703,7 @@ func TestSelectedRefFollowsSelectedCommit(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 
 	assertHeadIsSelectedCommit := func() {
@@ -750,7 +751,7 @@ func TestTestingHardReset(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	// r1/main: c1 - c2 - *c3
 	// r1/testing: c1 - c2 - c3
@@ -783,6 +784,125 @@ func TestTestingHardReset(t *testing.T) {
 	assert.Equal(t, "r1", r.RepositoryStatus.SelectedRemoteName)
 }
 
+// TestMainHardResetIsPerRemote reproduces the false "hard reset" a remote
+// used to get flagged with when a DIFFERENT remote's main commit was the
+// one currently selected. r1 gets selected as main; r2's own main branch
+// then legitimately advances on top of its own history (which shares no
+// ancestry with r1's unique commit) — that must not be reported as a hard
+// reset on r2, even though r2's new head isn't ahead of the globally
+// selected main and so isn't promoted either.
+func TestMainHardResetIsPerRemote(t *testing.T) {
+	r1Dir := t.TempDir()
+	r2Dir := t.TempDir()
+	cominRepositoryDir := t.TempDir()
+	r1, _ := initRemoteRepostiory(r1Dir, true)
+	r2, _ := initRemoteRepostiory(r2Dir, true)
+	gitConfig := types.GitConfig{
+		Path: cominRepositoryDir,
+		Remotes: []types.Remote{
+			{
+				Name: "r1",
+				URL:  r1Dir,
+				Branches: types.Branches{
+					Main:    types.Branch{Name: "main"},
+					Testing: types.Branch{Name: "testing"},
+				},
+				Timeout: 30,
+			},
+			{
+				Name: "r2",
+				URL:  r2Dir,
+				Branches: types.Branches{
+					Main:    types.Branch{Name: "main"},
+					Testing: types.Branch{Name: "testing"},
+				},
+				Timeout: 30,
+			},
+		},
+	}
+	r, _ := New(gitConfig, nil, prometheus.New())
+
+	// r1/main and r2/main start identical (c1-c2-c3); r1 wins the tie
+	// and becomes the selected/pinned main commit.
+	r.Fetch([]string{"r1", "r2"})
+	_ = r.Update()
+	assert.Equal(t, "r1", r.RepositoryStatus.SelectedRemoteName)
+
+	// r1's main gets a commit unique to r1 and becomes the pinned main.
+	c4r1, _ := commitFile(r1, r1Dir, "main", "r1-only-file-4")
+	r.Fetch([]string{"r1", "r2"})
+	_ = r.Update()
+	assert.Equal(t, c4r1, r.RepositoryStatus.MainCommitId)
+	assert.Equal(t, "r1", r.RepositoryStatus.MainRemoteName)
+
+	// r2's own main legitimately advances on top of ITS OWN previous
+	// head, with a commit that shares no ancestry with r1's pinned
+	// commit. This must not be flagged as a hard reset on r2.
+	_, _ = commitFile(r2, r2Dir, "main", "r2-only-file-4")
+	r.Fetch([]string{"r1", "r2"})
+	_ = r.Update()
+	assert.Equal(t, "", GetRemote(r.RepositoryStatus, "r2").Main.ErrorMsg)
+	// r2's commit isn't on top of the currently pinned main (r1's), so
+	// it correctly isn't promoted either.
+	assert.Equal(t, "r1", r.RepositoryStatus.MainRemoteName)
+}
+
+// TestMainHardResetStillCaughtPerRemote guards against an overly-lazy fix:
+// scoping the hard-reset baseline per remote must not disable the check.
+// A genuine rewrite of a remote's OWN main branch must still be caught.
+func TestMainHardResetStillCaughtPerRemote(t *testing.T) {
+	r1Dir := t.TempDir()
+	r2Dir := t.TempDir()
+	cominRepositoryDir := t.TempDir()
+	_, _ = initRemoteRepostiory(r1Dir, true)
+	r2, _ := initRemoteRepostiory(r2Dir, true)
+	gitConfig := types.GitConfig{
+		Path: cominRepositoryDir,
+		Remotes: []types.Remote{
+			{
+				Name: "r1",
+				URL:  r1Dir,
+				Branches: types.Branches{
+					Main:    types.Branch{Name: "main"},
+					Testing: types.Branch{Name: "testing"},
+				},
+				Timeout: 30,
+			},
+			{
+				Name: "r2",
+				URL:  r2Dir,
+				Branches: types.Branches{
+					Main:    types.Branch{Name: "main"},
+					Testing: types.Branch{Name: "testing"},
+				},
+				Timeout: 30,
+			},
+		},
+	}
+	r, _ := New(gitConfig, nil, prometheus.New())
+
+	r.Fetch([]string{"r1", "r2"})
+	_ = r.Update()
+
+	previousHash, _ := commitFile(r2, r2Dir, "main", "r2-file-4")
+	_, _ = commitFile(r2, r2Dir, "main", "r2-file-5")
+	r.Fetch([]string{"r1", "r2"})
+	_ = r.Update()
+	assert.Equal(t, "", GetRemote(r.RepositoryStatus, "r2").Main.ErrorMsg)
+
+	// r2's own main branch is force-pushed back to a previous commit.
+	ref := plumbing.NewHashReference("refs/heads/main", plumbing.NewHash(previousHash))
+	_ = r2.Storer.SetReference(ref)
+	r.Fetch([]string{"r1", "r2"})
+	_ = r.Update()
+	// A rewind makes the new head an ancestor of the one previously seen,
+	// which hasNotBeenHardReset reports as "behind": ancestry alone cannot
+	// tell a rewound branch from a remote that simply lags. Either way the
+	// remote is refused, which is what this test is about.
+	assert.Contains(t, GetRemote(r.RepositoryStatus, "r2").Main.ErrorMsg, "this branch is behind the deployed commit")
+	assert.Equal(t, "", GetRemote(r.RepositoryStatus, "r1").Main.ErrorMsg)
+}
+
 func TestFetchSshBadKeyPath(t *testing.T) {
 	r1Dir := t.TempDir()
 	cominRepositoryDir := t.TempDir()
@@ -800,7 +920,7 @@ func TestFetchSshBadKeyPath(t *testing.T) {
 			Timeout:  30,
 		}},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	r.Fetch([]string{"r1"})
 	assert.NotEmpty(t, r.RepositoryStatus.Remotes[0].FetchErrorMsg)
@@ -833,7 +953,7 @@ func TestUpdateGpg(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	r.Fetch([]string{"r1"})
 	err = r.Update()
@@ -868,7 +988,7 @@ func TestUpdateGpg(t *testing.T) {
 			},
 		},
 	}
-	r, err = New(gitConfig, "", prometheus.New())
+	r, err = New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	r.Fetch([]string{"r1"})
 	err = r.Update()
@@ -898,7 +1018,7 @@ func TestUpdateSSHSigning(t *testing.T) {
 			},
 		},
 	}
-	r, err := New(gitConfig, "", prometheus.New())
+	r, err := New(gitConfig, nil, prometheus.New())
 	assert.Nil(t, err)
 	r.Fetch([]string{"r1"})
 	err = r.Update()
