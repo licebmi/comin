@@ -43,7 +43,19 @@ in
       );
       serviceConfig = {
         Label = "com.github.nlewo.comin";
-        KeepAlive = true;
+        # Only respawn on a crash (nonzero exit), not on a clean exit.
+        # `launchctl unload` on a plain `KeepAlive = true` job is a
+        # known-flaky launchd interaction: launchd is fighting to keep
+        # the job alive while activation is trying to stop it for a
+        # reload, which can hang or race (nlewo/comin service restart
+        # race). Comin now exits(0) cleanly on SIGTERM/SIGINT (see
+        # cmd/run.go), so unload during a reload is no longer fighting
+        # KeepAlive; the actual restart on a self-update still happens
+        # via nix-darwin's own unload+load of the changed plist
+        # (RunAtLoad = true), independently of KeepAlive.
+        KeepAlive = {
+          SuccessfulExit = false;
+        };
         RunAtLoad = true;
         StandardErrorPath = "/var/log/comin.log";
         StandardOutPath = "/var/log/comin.log";
