@@ -12,8 +12,14 @@ The comin goal is to
 Here is the algorithm used to choose the next commit to deploy:
 
 1. Fetch a subset of remotes
-2. Ensure commits from updated `main` and `testing` branches are not
-   behind the last `main` deployed commit
+2. Ensure each remote's `main` and `testing` branches have not been
+   rewritten (force-pushed) relative to their own previously observed
+   head. This self-consistency check runs independently per remote and
+   per branch, never against a single shared baseline, so unrelated
+   remotes or branches can't falsely appear hard-reset relative to each
+   other. Separately, ensure `testing` branches remain on top of the
+   currently selected `main` commit, so testing changes are only ever
+   applied once they build on an already-validated main.
 3. Get the first commit from `main` branches (remotes are ordered in
    the configuration) on top of the last deployed `main` commit. If no
    such commit exists, comin gets the first commit equal to the last
