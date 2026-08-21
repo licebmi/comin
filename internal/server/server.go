@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/nlewo/comin/internal/broker"
@@ -24,6 +25,9 @@ type cominServer struct {
 	manager        *manager.Manager
 	broker         *broker.Broker
 	unixSocketPath string
+
+	mu         sync.Mutex
+	grpcServer *grpc.Server
 }
 
 func (s *cominServer) Events(_ *emptypb.Empty, stream grpc.ServerStreamingServer[protobuf.Event]) error {
@@ -125,10 +129,27 @@ func (c *cominServer) Start() {
 		var opts []grpc.ServerOption
 		grpcServer := grpc.NewServer(opts...)
 		protobuf.RegisterCominServer(grpcServer, c)
+		c.mu.Lock()
+		c.grpcServer = grpcServer
+		c.mu.Unlock()
 		if err := grpcServer.Serve(lis); err != nil {
 			log.Fatalf("server: failed to serve: %s", err)
 		}
 	}()
+}
+
+// Stop gracefully stops the GRPC server and removes the Unix socket
+// file so a subsequent Start() (e.g. after this process is restarted
+// by the service manager) doesn't mistake a not-yet-unlinked socket
+// for one still in use (nlewo/comin service restart race).
+func (c *cominServer) Stop() {
+	c.mu.Lock()
+	grpcServer := c.grpcServer
+	c.mu.Unlock()
+	if grpcServer != nil {
+		grpcServer.GracefulStop()
+	}
+	_ = os.RemoveAll(c.unixSocketPath)
 }
 
 func New(broker *broker.Broker, manager *manager.Manager, unixSocketPath string) *cominServer {
