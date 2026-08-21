@@ -46,8 +46,17 @@ func (n *NixFlakeLocal) ShowDerivation(ctx context.Context, flakeUrl, hostname s
 	return showDerivationWithFlake(ctx, flakeUrl, hostname, n.systemAttr, os.Stdout, os.Stderr)
 }
 
-func (n *NixFlakeLocal) Eval(ctx context.Context, repositoryPath, repositorySubdir, commitId, systemAttr, hostname string, submodules bool, stdout, stderr io.WriteCloser) (drvPath string, outPath string, machineId string, err error) {
+func (n *NixFlakeLocal) Eval(ctx context.Context, repositoryPath, repositorySubdir, commitId, remoteName, branchName, systemAttr, hostname string, submodules bool, stdout, stderr io.WriteCloser) (drvPath string, outPath string, machineId string, err error) {
 	flakeUrl := fmt.Sprintf("git+file://%s?dir=%s&rev=%s", repositoryPath, repositorySubdir, commitId)
+	// Without an explicit ref, Nix resolves rev against the local
+	// repository's HEAD, which comin's bare repo never updates. That
+	// can point at the wrong branch and make Nix fail with "Cannot
+	// find Git revision X in ref Y" (nlewo/comin#176). Pin the ref to
+	// the remote-tracking branch this commit was actually fetched
+	// into so Nix never has to guess.
+	if remoteName != "" && branchName != "" {
+		flakeUrl += fmt.Sprintf("&ref=refs/remotes/%s/%s", remoteName, branchName)
+	}
 	if submodules {
 		flakeUrl += "&submodules=1"
 	}

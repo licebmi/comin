@@ -151,6 +151,8 @@ type Evaluator struct {
 	repostorySubdir string
 	systemAttr      string
 	commitId        string
+	remoteName      string
+	branchName      string
 	hostname        string
 	submodules      bool
 
@@ -165,7 +167,7 @@ type Evaluator struct {
 }
 
 func (r *Evaluator) Run(ctx context.Context) (err error) {
-	r.drvPath, r.outPath, r.machineId, err = r.evalFunc(ctx, r.repositoryPath, r.repostorySubdir, r.commitId, r.systemAttr, r.hostname, r.submodules, r.stdout, r.stderr)
+	r.drvPath, r.outPath, r.machineId, err = r.evalFunc(ctx, r.repositoryPath, r.repostorySubdir, r.commitId, r.remoteName, r.branchName, r.systemAttr, r.hostname, r.submodules, r.stdout, r.stderr)
 	return err
 }
 
@@ -210,10 +212,12 @@ func (b *Builder) Eval(ctx context.Context, rs *protobuf.RepositoryStatus) error
 		systemAttr:      g.SystemAttr,
 		submodules:      b.submodules,
 
-		commitId: g.SelectedCommitId,
-		evalFunc: b.executor.Eval,
-		stdout:   stdout,
-		stderr:   stderr,
+		commitId:   g.SelectedCommitId,
+		remoteName: g.SelectedRemoteName,
+		branchName: g.SelectedBranchName,
+		evalFunc:   b.executor.Eval,
+		stdout:     stdout,
+		stderr:     stderr,
 	}
 	b.evaluator = NewExec(evaluator, b.evalTimeout)
 
