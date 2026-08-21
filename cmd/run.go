@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"os"
+	"os/signal"
 	"path"
 	"runtime"
+	"syscall"
 	"time"
 
 	brokerPkg "github.com/nlewo/comin/internal/broker"
@@ -141,6 +143,19 @@ var runCmd = &cobra.Command{
 			cfg.Exporter.ListenAddress, cfg.Exporter.Port)
 		srv := server.New(broker, manager, cfg.Grpc.UnixSocketPath)
 		srv.Start()
+
+		// On SIGTERM/SIGINT (e.g. a service manager stop), release
+		// the GRPC Unix socket before exiting so a restarted comin
+		// doesn't find a stale socket file and fatal out thinking
+		// another server is still listening.
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+		go func() {
+			sig := <-sigCh
+			logrus.Infof("cmd: received signal %s, stopping", sig)
+			srv.Stop()
+			os.Exit(0)
+		}()
 
 		prometheus.Subscribe(broker, &metrics)
 

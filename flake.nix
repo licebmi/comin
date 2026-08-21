@@ -51,7 +51,10 @@
       checks = forAllSystems (system: {
         module-options-doc = optionsDocFor."${system}".checkOptionsDocCommonMark;
         # I don't understand why nix flake check does't build packages.default
-        package = self.packages."${system}".comin;
+        # This also runs the Go test suite (see nix/go-test.nix).
+        package = nixpkgsFor."${system}".callPackage ./nix/go-test.nix {
+          comin = self.packages."${system}".comin;
+        };
         formatting = treefmtStack.${system}.config.build.check self;
         lint = import ./nix/lint.nix {
           pkgs = nixpkgsFor."${system}";
