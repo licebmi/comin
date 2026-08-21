@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/nlewo/comin/internal/broker"
@@ -273,7 +274,17 @@ func (m *Manager) Run(ctx context.Context) {
 				// TODO: stop contexts
 				logrus.Infof("manager: comin needs to be restarted")
 				logrus.Infof("manager: exiting comin to let the service manager restart it")
-				os.Exit(0)
+				// Raise SIGTERM on ourselves rather than os.Exit(0)
+				// directly, so the signal handler in cmd/run.go gets a
+				// chance to release the GRPC Unix socket first. A
+				// straight os.Exit(0) here left the socket file
+				// behind for the service manager's respawned
+				// instance to trip over (nlewo/comin service restart
+				// race).
+				if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+					logrus.Errorf("manager: failed to signal self for restart: %s", err)
+					os.Exit(0)
+				}
 			}
 		}
 	}
