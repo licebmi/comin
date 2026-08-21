@@ -92,15 +92,21 @@ var runCmd = &cobra.Command{
 		metrics.SetBuildInfo(cmd.Version)
 
 		// We get the last mainCommitId to avoid useless
-		// redeployment as well as non fast forward checkouts
-		var mainCommitId string
+		// redeployment as well as non fast forward checkouts. The
+		// remote/branch it came from are carried along so only that
+		// specific remote's hard-reset baseline gets seeded, instead
+		// of every remote being compared against a possibly foreign
+		// commit.
+		var mainCommitId, mainRemoteName, mainBranchName string
 		var lastDeployment *protobuf.Deployment
 		if ok, ld := store.LastDeployment(); ok {
 			mainCommitId = ld.Generation.MainCommitId
+			mainRemoteName = ld.Generation.MainRemoteName
+			mainBranchName = ld.Generation.MainBranchName
 			lastDeployment = ld
 			metrics.SetDeploymentInfo(ld.Generation.SelectedCommitId, ld.Status)
 		}
-		repository, err := repository.New(gitConfig, mainCommitId, metrics)
+		repository, err := repository.New(gitConfig, mainCommitId, mainRemoteName, mainBranchName, metrics)
 		if err != nil {
 			logrus.Errorf("Failed to initialize the repository: %s", err)
 			os.Exit(1)

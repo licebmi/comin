@@ -10,6 +10,7 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/nlewo/comin/internal/prometheus"
 	"github.com/nlewo/comin/internal/types"
 	pb "github.com/nlewo/comin/pkg/protobuf"
@@ -35,7 +36,7 @@ type Repository interface {
 }
 
 // repositoryStatus is the last saved repositoryStatus
-func New(config types.GitConfig, mainCommitId string, prometheus prometheus.Prometheus) (r *repository, err error) {
+func New(config types.GitConfig, mainCommitId, mainRemoteName, mainBranchName string, prometheus prometheus.Prometheus) (r *repository, err error) {
 	gpgPublicKeys := make([]string, len(config.GpgPublicKeyPaths))
 	for i, path := range config.GpgPublicKeyPaths {
 		k, err := os.ReadFile(path)
@@ -75,7 +76,7 @@ func New(config types.GitConfig, mainCommitId string, prometheus prometheus.Prom
 	if err != nil {
 		return
 	}
-	r.RepositoryStatus = NewRepositoryStatus(config, mainCommitId)
+	r.RepositoryStatus = NewRepositoryStatus(config, mainCommitId, mainRemoteName, mainBranchName)
 
 	return
 }
@@ -134,11 +135,16 @@ func (r *repository) Update() error {
 				remote.FetchErrorMsg)
 			continue
 		}
+		// The hard-reset check is done against this remote's own
+		// previously observed head, not the globally selected main
+		// commit: a different remote can legitimately supply main,
+		// and comparing this branch against a foreign commit would
+		// produce false "hard reset" errors.
 		head, msg, err := getHeadFromRemoteAndBranch(
 			*r,
 			remote.Name,
 			remote.Main.Name,
-			r.RepositoryStatus.MainCommitId)
+			remote.Main.OnTopOf)
 		if err != nil {
 			remote.Main.ErrorMsg = err.Error()
 			logrus.Debugf("Failed to getHeadFromRemoteAndBranch: %s", err)
@@ -149,7 +155,7 @@ func (r *repository) Update() error {
 
 		remote.Main.CommitId = head.String()
 		remote.Main.CommitMsg = msg
-		remote.Main.OnTopOf = r.RepositoryStatus.MainCommitId
+		remote.Main.OnTopOf = head.String()
 
 		if selectedCommitId == "" {
 			selectedCommitId = head.String()
@@ -159,15 +165,31 @@ func (r *repository) Update() error {
 			r.RepositoryStatus.SelectedBranchIsTesting = wrapperspb.Bool(false)
 		}
 		if head.String() != r.RepositoryStatus.MainCommitId {
-			selectedCommitId = head.String()
-			r.RepositoryStatus.SelectedCommitMsg = msg
-			r.RepositoryStatus.SelectedBranchName = remote.Main.Name
-			r.RepositoryStatus.SelectedBranchIsTesting = wrapperspb.Bool(false)
-			r.RepositoryStatus.SelectedRemoteName = remote.Name
-			r.RepositoryStatus.MainCommitId = head.String()
-			r.RepositoryStatus.MainBranchName = remote.Main.Name
-			r.RepositoryStatus.MainRemoteName = remote.Name
-			break
+			// Only promote this remote's main commit if it is actually
+			// on top of the currently selected main commit (design.md
+			// step 3), not merely different from it. Without this, a
+			// remote that wasn't fetched this round and is genuinely
+			// behind the selected main would still get promoted just
+			// because its head differs from it.
+			ahead := r.RepositoryStatus.MainCommitId == ""
+			if !ahead {
+				ahead, err = isAncestor(r.Repository, plumbing.NewHash(r.RepositoryStatus.MainCommitId), head)
+				if err != nil {
+					logrus.Debugf("Failed to check whether '%s' is on top of the selected main commit: %s", head, err)
+					continue
+				}
+			}
+			if ahead {
+				selectedCommitId = head.String()
+				r.RepositoryStatus.SelectedCommitMsg = msg
+				r.RepositoryStatus.SelectedBranchName = remote.Main.Name
+				r.RepositoryStatus.SelectedBranchIsTesting = wrapperspb.Bool(false)
+				r.RepositoryStatus.SelectedRemoteName = remote.Name
+				r.RepositoryStatus.MainCommitId = head.String()
+				r.RepositoryStatus.MainBranchName = remote.Main.Name
+				r.RepositoryStatus.MainRemoteName = remote.Name
+				break
+			}
 		}
 	}
 

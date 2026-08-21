@@ -103,7 +103,7 @@ func (s *Store) NewGeneration(hostname, repositoryPath, repositoryDir, systemAtt
 		SelectedCommitId:        rs.SelectedCommitId,
 		SelectedCommitMsg:       rs.SelectedCommitMsg,
 		SelectedBranchIsTesting: rs.SelectedBranchIsTesting,
-		MainRemoteName:          rs.MainBranchName,
+		MainRemoteName:          rs.MainRemoteName,
 		MainBranchName:          rs.MainBranchName,
 		MainCommitId:            rs.MainCommitId,
 		EvalStatus:              EvalInit.String(),
